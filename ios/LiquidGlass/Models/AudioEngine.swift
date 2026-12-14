@@ -62,7 +62,7 @@ final class AudioEngine: NSObject, ObservableObject {
         duration = song.duration
 
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: 0.5,
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
             guard let self else { return }
