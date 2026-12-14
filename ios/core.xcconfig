@@ -1,0 +1,6 @@
+// Paths are relative to the ios/ project root.
+// Bindings and the static library are produced by scripts/build-core.sh.
+SWIFT_INCLUDE_PATHS = $(SRCROOT)/LiquidGlass/Generated
+LIBRARY_SEARCH_PATHS = $(SRCROOT)/../build/ios
+OTHER_SWIFT_FLAGS = $(inherited) -DHAS_LIQUIDCORE
+OTHER_LDFLAGS = $(inherited) -lliquidcore -framework Security -framework CoreFoundation -framework SystemConfiguration -framework Network

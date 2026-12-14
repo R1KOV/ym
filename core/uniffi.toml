@@ -1,0 +1,6 @@
+[bindings.swift]
+module_name = "LiquidCore"
+ffi_module_name = "LiquidCoreFFI"
+cdylib_name = "liquidcore"
+generate_module_map = true
+omit_argument_labels = false

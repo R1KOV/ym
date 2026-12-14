@@ -1,0 +1,17 @@
+# generated
+core/target/
+build/
+out/
+ios/*.xcodeproj
+ios/LiquidGlass/Generated/*
+!ios/LiquidGlass/Generated/.gitkeep
+*.ipa
+DerivedData/
+
+# xcode
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# local
+.env

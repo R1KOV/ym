@@ -1,0 +1,24 @@
+{
+  "name": "Example open catalog",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "tracks": [
+    {
+      "id": "example-1",
+      "title": "Night Drive",
+      "artists": ["Neon Kite"],
+      "album": "Afterglow",
+      "duration_ms": 214000,
+      "artwork_url": "https://raw.githubusercontent.com/OWNER/REPO/HEAD/covers/night-drive.jpg",
+      "stream_url": "https://raw.githubusercontent.com/OWNER/REPO/HEAD/audio/night-drive.mp3"
+    },
+    {
+      "id": "example-2",
+      "title": "Glass Rooms",
+      "artists": ["Ivy Vale"],
+      "album": "Interiors",
+      "duration_ms": 187000,
+      "artwork_url": null,
+      "stream_url": null
+    }
+  ]
+}
