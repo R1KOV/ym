@@ -71,11 +71,11 @@ final class CoreBridge: @unchecked Sendable {
 
     // MARK: Search
 
-    func search(_ query: String, limit: UInt32 = 40) async throws -> SearchResult {
+    func search(_ query: String, limit: UInt32 = 40, source: String = "all") async throws -> SearchResult {
         #if HAS_LIQUIDCORE
         lock.lock(); let core = self.core; lock.unlock()
         if let core {
-            let page = try await core.search(query: query, limit: limit)
+            let page = try await core.search(query: query, limit: limit, source: source)
             return SearchResult(
                 songs: page.tracks.map(Self.song(from:)),
                 playlists: page.playlists.map { playlist in
@@ -88,8 +88,7 @@ final class CoreBridge: @unchecked Sendable {
                         source: .yandex
                     )
                 },
-                sources: page.openSources,
-                failure: page.partialFailure,
+                sources: page.openSources,                failure: page.partialFailure,
                 fromCache: page.fromCache
             )
         }
@@ -168,6 +167,85 @@ final class CoreBridge: @unchecked Sendable {
         #endif
     }
 
+    // MARK: Yandex catalog
+
+    func waveTracks() async throws -> [Song] {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        return try await core.waveTracks().map(Self.song(from:))
+        #else
+        return CoreBridge.curated
+        #endif
+    }
+
+    func waveFeedback(station: String, trackId: String, kind: String) async {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { return }
+        _ = try? await core.waveFeedback(station: station, trackId: trackId, kind: kind)
+        #endif
+    }
+
+    func likedTracks() async throws -> [Song] {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        return try await core.likedTracks().map(Self.song(from:))
+        #else
+        return []
+        #endif
+    }
+
+    func setLiked(_ song: Song, liked: Bool) async throws {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        try await core.likeTrack(trackId: song.id, liked: liked)
+        #else
+        throw CoreBridgeError.unavailable
+        #endif
+    }
+
+    func dislike(_ song: Song) async {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { return }
+        _ = try? await core.dislikeTrack(trackId: song.id)
+        #else
+        #endif
+    }
+
+    func userPlaylists() async throws -> [PlaylistCard] {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        return try await core.userPlaylists().map(Self.playlist(from:))
+        #else
+        return []
+        #endif
+    }
+
+    func dailyPicks() async throws -> [PlaylistCard] {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        return try await core.dailyPicks().map(Self.playlist(from:))
+        #else
+        return []
+        #endif
+    }
+
+    func playlistTracks(id: String) async throws -> [Song] {
+        #if HAS_LIQUIDCORE
+        lock.lock(); let core = self.core; lock.unlock()
+        guard let core else { throw CoreBridgeError.unavailable }
+        return try await core.playlistTracks(id: id).map(Self.song(from:))
+        #else
+        return []
+        #endif
+    }
+
     // MARK: Mapping
 
     #if HAS_LIQUIDCORE
@@ -187,6 +265,7 @@ final class CoreBridge: @unchecked Sendable {
         return Settings(
             proxy: proxy,
             yandexToken: settings.yandexToken.isEmpty ? nil : settings.yandexToken,
+            yandexUid: nil,
             githubToken: settings.githubToken.isEmpty ? nil : settings.githubToken,
             cacheTtlSecs: UInt64(settings.cacheTTLSeconds),
             requestTimeoutSecs: 25,
@@ -206,6 +285,17 @@ final class CoreBridge: @unchecked Sendable {
             source: song.source == .yandex ? .yandex : (song.source == .local ? .local : .openCatalog),
             streamUrl: song.streamURL,
             available: song.available
+        )
+    }
+
+    private static func playlist(from playlist: Playlist) -> PlaylistCard {
+        PlaylistCard(
+            id: playlist.id,
+            title: playlist.title,
+            subtitle: playlist.description,
+            artwork: playlist.artworkUrl,
+            trackCount: Int(playlist.trackCount),
+            source: .yandex
         )
     }
 

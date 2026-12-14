@@ -104,6 +104,27 @@ fn map_playlist(value: &Value) -> Option<Playlist> {
     })
 }
 
+fn map_landing_playlist(value: &Value, uid: u64) -> Option<Playlist> {
+    let data = value.get("data").unwrap_or(value);
+    let kind = data.get("kind")?.as_u64()?;
+    Some(Playlist {
+        id: format!("{uid}:{kind}"),
+        title: data
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("Подборка")
+            .to_string(),
+        description: data
+            .get("description")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        artwork_url: cover(data.get("coverUri").and_then(Value::as_str), "600x600"),
+        track_count: data.get("trackCount").and_then(Value::as_u64).unwrap_or(0) as u32,
+        source: SourceKind::Yandex,
+        owner: None,
+    })
+}
+
 impl Yandex {
     pub fn new(http: reqwest::Client, token: String) -> Self {
         Self { http, token }
@@ -294,6 +315,78 @@ impl Yandex {
             }
         }
         Ok(None)
+    }
+
+    /// Adds or removes a track from "Мне нравится".
+    pub async fn like(&self, uid: u64, track_id: &str, liked: bool) -> Result<(), CoreError> {
+        let action = if liked {
+            "add-multiple"
+        } else {
+            "remove"
+        };
+        let url = format!("{API}/users/{uid}/likes/tracks/{action}");
+        let auth = self.auth();
+        http::post_form(
+            &self.http,
+            &url,
+            Some(auth.as_str()),
+            &[("track-ids".to_string(), track_id.to_string())],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Sends a rotor event ("track_finished", "track_skipped", "track_disliked").
+    pub async fn rotor_feedback(
+        &self,
+        station: &str,
+        track_id: &str,
+        kind: &str,
+    ) -> Result<(), CoreError> {
+        let url = format!("{API}/rotor/station/{}/feedback", encode(station));
+        let auth = self.auth();
+        http::post_form(
+            &self.http,
+            &url,
+            Some(auth.as_str()),
+            &[
+                ("type".to_string(), kind.to_string()),
+                ("track-id".to_string(), track_id.to_string()),
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Personal picks of the day from the landing page.
+    pub async fn daily_picks(&self, uid: u64) -> Result<Vec<Playlist>, CoreError> {
+        let value = self.get("/landing3?blocks=personalplaylists").await?;
+        let blocks = value
+            .pointer("/result/blocks")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let mut out = Vec::new();
+        for block in blocks {
+            let entities = block
+                .get("entities")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            for entity in entities {
+                let is_playlist = entity
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .map(|t| t.contains("playlist"))
+                    .unwrap_or(false);
+                if is_playlist {
+                    if let Some(playlist) = map_landing_playlist(&entity, uid) {
+                        out.push(playlist);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Resolves a playable mp3 url by signing the download-info payload.

@@ -42,6 +42,9 @@ struct SearchView: View {
             content
         }
         .padding(.top, 64)
+        .onChange(of: filter) { _, _ in
+            if !query.isEmpty { run(immediately: true) }
+        }
     }
 
     private var searchField: some View {
@@ -202,7 +205,7 @@ struct SearchView: View {
             }
             guard !Task.isCancelled else { return }
             do {
-                let found = try await CoreBridge.shared.search(trimmed)
+                let found = try await CoreBridge.shared.search(trimmed, source: filter.rawValue)
                 guard !Task.isCancelled else { return }
                 result = found
             } catch {

@@ -35,6 +35,8 @@ impl ProxyConfig {
 pub struct Settings {
     pub proxy: Option<ProxyConfig>,
     pub yandex_token: Option<String>,
+    /// Cached account id, resolved lazily from the token.
+    pub yandex_uid: Option<u64>,
     pub github_token: Option<String>,
     pub cache_ttl_secs: u64,
     pub request_timeout_secs: u64,
@@ -48,6 +50,7 @@ impl Default for Settings {
         Self {
             proxy: None,
             yandex_token: None,
+            yandex_uid: None,
             github_token: None,
             cache_ttl_secs: 60 * 60 * 12,
             request_timeout_secs: 25,

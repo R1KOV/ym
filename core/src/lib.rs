@@ -97,6 +97,7 @@ impl LiquidCore {
                 .write()
                 .map_err(|_| CoreError::settings("settings lock poisoned"))?;
             settings.yandex_token = Some(token);
+            settings.yandex_uid = Some(account.uid);
         }
         Ok(account)
     }
@@ -107,6 +108,7 @@ impl LiquidCore {
             .write()
             .map_err(|_| CoreError::settings("settings lock poisoned"))?;
         settings.yandex_token = None;
+        settings.yandex_uid = None;
         Ok(())
     }
 
@@ -126,7 +128,12 @@ impl LiquidCore {
 
     /// Federated search: local cache, then vendor API (if bound) and open
     /// GitHub catalogs. A failing source never fails the whole request.
-    pub async fn search(&self, query: String, limit: u32) -> Result<SearchPage, CoreError> {
+    pub async fn search(
+        &self,
+        query: String,
+        limit: u32,
+        source: String,
+    ) -> Result<SearchPage, CoreError> {
         let trimmed = query.trim().to_string();
         if trimmed.is_empty() {
             return Ok(SearchPage {
@@ -154,7 +161,7 @@ impl LiquidCore {
         }
         let from_cache = !tracks.is_empty();
 
-        if settings.yandex_token.is_some() {
+        if settings.yandex_token.is_some() && source != "open" {
             let yandex = Yandex::new(self.client()?, settings.token()?.to_string());
             match yandex.search_tracks(&trimmed, limit).await {
                 Ok(found) => {
@@ -173,8 +180,13 @@ impl LiquidCore {
             }
         }
 
-        let github = GitHub::new(self.client()?, settings.github_token.clone());
-        let (open_tracks, sources, open_error) = github.search(&trimmed, limit).await;
+        let mut open_tracks = Vec::new();
+        let mut sources = Vec::new();
+        let mut open_error = None;
+        if source != "yandex" {
+            let github = GitHub::new(self.client()?, settings.github_token.clone());
+            (open_tracks, sources, open_error) = github.search(&trimmed, limit).await;
+        }
         open_sources = sources;
         if let Some(error) = open_error {
             failure = Some(match failure {
@@ -224,6 +236,60 @@ impl LiquidCore {
         let settings = self.clone_settings()?;
         let yandex = Yandex::new(self.client()?, settings.token()?.to_string());
         yandex.lyrics(&track_id).await
+    }
+
+    /// Tracks of "Моя волна".
+    pub async fn wave_tracks(&self) -> Result<Vec<Track>, CoreError> {
+        let yandex = self.yandex_client()?;
+        let tracks = yandex.rotor_tracks("user:onyourwave").await?;
+        self.cache.put_tracks(&tracks)?;
+        Ok(tracks)
+    }
+
+    /// Rotor feedback, e.g. `track_finished`, `track_skipped`, `track_disliked`.
+    pub async fn wave_feedback(
+        &self,
+        station: String,
+        track_id: String,
+        kind: String,
+    ) -> Result<(), CoreError> {
+        self.yandex_client()?
+            .rotor_feedback(&station, &track_id, &kind)
+            .await
+    }
+
+    pub async fn liked_tracks(&self) -> Result<Vec<Track>, CoreError> {
+        let uid = self.ensure_uid().await?;
+        let tracks = self.yandex_client()?.liked_tracks(uid).await?;
+        self.cache.put_tracks(&tracks)?;
+        Ok(tracks)
+    }
+
+    pub async fn like_track(&self, track_id: String, liked: bool) -> Result<(), CoreError> {
+        let uid = self.ensure_uid().await?;
+        self.yandex_client()?.like(uid, &track_id, liked).await
+    }
+
+    /// Dislike goes through rotor feedback so the wave learns from it.
+    pub async fn dislike_track(&self, track_id: String) -> Result<(), CoreError> {
+        self.wave_feedback(
+            "user:onyourwave".to_string(),
+            track_id,
+            "track_disliked".to_string(),
+        )
+        .await
+    }
+
+    pub async fn user_playlists(&self) -> Result<Vec<Playlist>, CoreError> {
+        let uid = self.ensure_uid().await?;
+        let playlists = self.yandex_client()?.user_playlists(uid).await?;
+        self.cache.put_playlists(&playlists)?;
+        Ok(playlists)
+    }
+
+    pub async fn daily_picks(&self) -> Result<Vec<Playlist>, CoreError> {
+        let uid = self.ensure_uid().await?;
+        self.yandex_client()?.daily_picks(uid).await
     }
 
     /// Resolves and streams a track into `directory`, returning the local file.
@@ -279,6 +345,22 @@ impl LiquidCore {
             .read()
             .map(|s| s.clone())
             .map_err(|_| CoreError::settings("settings lock poisoned"))
+    }
+
+    fn yandex_client(&self) -> Result<Yandex, CoreError> {
+        let settings = self.clone_settings()?;
+        Ok(Yandex::new(self.client()?, settings.token()?.to_string()))
+    }
+
+    async fn ensure_uid(&self) -> Result<u64, CoreError> {
+        if let Some(uid) = self.clone_settings()?.yandex_uid {
+            return Ok(uid);
+        }
+        let account = self.yandex_account().await?;
+        if let Ok(mut settings) = self.settings.write() {
+            settings.yandex_uid = Some(account.uid);
+        }
+        Ok(account.uid)
     }
 }
 

@@ -104,6 +104,36 @@ pub async fn get_text(
     }
 }
 
+/// Performs a form POST and decodes JSON, mapping status codes to typed errors.
+pub async fn post_form(
+    http: &reqwest::Client,
+    url: &str,
+    bearer: Option<&str>,
+    form: &[(String, String)],
+) -> Result<serde_json::Value, CoreError> {
+    let mut request = http.post(url).form(form);
+    if let Some(token) = bearer {
+        request = request.header(reqwest::header::AUTHORIZATION, token);
+    }
+    let response = request.send().await?;
+    let status = response.status();
+    let body = response.text().await?;
+    if status.is_success() {
+        if body.trim().is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        Ok(serde_json::from_str(&body)?)
+    } else if status.as_u16() == 401 || status.as_u16() == 403 {
+        Err(CoreError::Unauthorized {
+            message: format!("HTTP {status}"),
+        })
+    } else {
+        Err(CoreError::Network {
+            message: format!("HTTP {status}: {}", truncate(&body, 240)),
+        })
+    }
+}
+
 /// Streams a remote file to disk without buffering it fully in memory.
 pub async fn download(
     http: &reqwest::Client,

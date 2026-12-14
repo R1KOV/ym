@@ -8,6 +8,10 @@ struct HomeView: View {
     @EnvironmentObject private var engine: AudioEngine
     @EnvironmentObject private var library: LibraryStore
     @StateObject private var downloads = DownloadCenter()
+    @State private var wave: [Song] = []
+    @State private var waveLoading = false
+    @State private var playlists: [PlaylistCard] = []
+    @State private var playlistError: String?
 
     private var catalog: [Song] { CoreBridge.curated }
 
@@ -25,7 +29,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 24) {
                 header
                 hero
+                waveCard
                 forYou
+                if !playlists.isEmpty { yandexPlaylists }
                 openCatalogBanner
                 if !library.downloads.isEmpty { recent }
                 if !library.favorites.isEmpty { favorites }
@@ -34,6 +40,120 @@ struct HomeView: View {
             .padding(.top, 64)
             .padding(.bottom, 150)
         }
+        .task { await loadPlaylists() }
+    }
+
+    private var waveCard: some View {
+        Button { startWave() } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle().fill(settings.accent.opacity(0.2))
+                    Circle().strokeBorder(settings.accent.opacity(0.45), lineWidth: 0.8)
+                    if waveLoading {
+                        ProgressView().tint(settings.accent).scaleEffect(0.8)
+                    } else {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(settings.accent)
+                    }
+                }
+                .frame(width: 48, height: 48)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Моя волна")
+                        .font(.system(size: 15.5, weight: .bold, design: .rounded))
+                    Text("Бесконечный поток под ваш вкус")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+                Spacer()
+                Image(systemName: "play.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.black.opacity(0.8))
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(settings.accent))
+            }
+            .padding(14)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [settings.accent.opacity(0.22), .white.opacity(0.03)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            }
+            .overlay { GradientRim(radius: 22) }
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var yandexPlaylists: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "Плейлисты Яндекса")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(playlists) { playlist in
+                        Button { openPlaylist(playlist) } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                ArtworkView(url: playlist.artwork, radius: 18, seed: playlist.id)
+                                    .frame(width: 132, height: 132)
+                                Text(playlist.title)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .lineLimit(1)
+                                Text("\(playlist.trackCount) треков")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.5))
+                            }
+                            .frame(width: 132, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            if let playlistError {
+                Text(playlistError)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange.opacity(0.85))
+            }
+        }
+    }
+
+    private func startWave() {
+        guard !waveLoading else { return }
+        waveLoading = true
+        Task {
+            defer { waveLoading = false }
+            var tracks: [Song] = []
+            if let fetched = try? await CoreBridge.shared.waveTracks() {
+                tracks = fetched
+            }
+            if tracks.isEmpty { tracks = catalog }
+            wave = tracks
+            if let first = tracks.first {
+                engine.play(first, in: tracks)
+                openPlayer()
+            }
+        }
+    }
+
+    private func openPlaylist(_ playlist: PlaylistCard) {
+        Task {
+            guard let tracks = try? await CoreBridge.shared.playlistTracks(id: playlist.id),
+                  let first = tracks.first else { return }
+            engine.play(first, in: tracks)
+            openPlayer()
+        }
+    }
+
+    private func loadPlaylists() async {
+        guard !settings.yandexToken.isEmpty else { return }
+        let fetched = (try? await CoreBridge.shared.userPlaylists()) ?? []
+        let picks = fetched.isEmpty ? ((try? await CoreBridge.shared.dailyPicks()) ?? []) : fetched
+        playlists = picks
     }
 
     private var header: some View {

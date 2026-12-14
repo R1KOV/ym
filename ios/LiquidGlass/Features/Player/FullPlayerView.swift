@@ -199,12 +199,16 @@ struct FullPlayerView: View {
     }
 
     private func actions(_ song: Song) -> some View {
-        HStack(spacing: 30) {
+        HStack(spacing: 22) {
             GlassIconButton(
                 system: library.isFavorite(song) ? "heart.fill" : "heart",
                 size: 42,
                 tint: library.isFavorite(song) ? settings.accent : .white.opacity(0.75)
-            ) { library.toggleFavorite(song) }
+            ) { toggleLike(song) }
+
+            GlassIconButton(system: "hand.thumbsdown", size: 42, tint: .white.opacity(0.75)) {
+                dislike(song)
+            }
 
             if song.source != .local {
                 GlassIconButton(
@@ -286,6 +290,28 @@ struct FullPlayerView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(.ultraThinMaterial)
+    }
+
+    @MainActor
+    private func toggleLike(_ song: Song) {
+        let liked = !library.isFavorite(song)
+        library.toggleFavorite(song)
+        Task {
+            do {
+                try await CoreBridge.shared.setLiked(song, liked: liked)
+            } catch {
+                library.toggleFavorite(song)
+            }
+        }
+    }
+
+    @MainActor
+    private func dislike(_ song: Song) {
+        Task { await CoreBridge.shared.dislike(song) }
+        if library.isFavorite(song) {
+            library.toggleFavorite(song)
+            Task { try? await CoreBridge.shared.setLiked(song, liked: false) }
+        }
     }
 
     @MainActor

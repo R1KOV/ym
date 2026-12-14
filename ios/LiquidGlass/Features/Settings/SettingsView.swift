@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var binding = false
     @State private var bindMessage: String?
     @State private var cacheInfo: String = "…"
+    @StateObject private var yandexAuth = YandexAuth()
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -155,6 +156,32 @@ struct SettingsView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(.white.opacity(0.45))
 
+            Button {
+                yandexAuth.signIn { token in bind(token) }
+            } label: {
+                HStack(spacing: 7) {
+                    if yandexAuth.running {
+                        ProgressView().scaleEffect(0.7).tint(.black)
+                    } else {
+                        Image(systemName: "person.crop.circle.badge.checkmark")
+                    }
+                    Text(yandexAuth.running ? "Открываем Яндекс…" : "Войти через Яндекс ID")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(Capsule().fill(settings.accent))
+                .foregroundStyle(.black.opacity(0.82))
+            }
+            .buttonStyle(.plain)
+            .disabled(yandexAuth.running || binding)
+
+            if let error = yandexAuth.errorText {
+                Text(error)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.orange.opacity(0.9))
+            }
+
             SecureField("OAuth токен", text: $tokenDraft)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -245,10 +272,9 @@ struct SettingsView: View {
         }
     }
 
-    private func bindToken() {
+    private func bind(_ token: String) {
         binding = true
         bindMessage = nil
-        let token = tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             defer { binding = false }
             do {
@@ -263,6 +289,10 @@ struct SettingsView: View {
                 bindMessage = error.localizedDescription
             }
         }
+    }
+
+    private func bindToken() {
+        bind(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func refreshCacheInfo() {
