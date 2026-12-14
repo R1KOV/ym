@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Сборка Rust под iOS из Xcode. Основа — scripts/build_for_ios_with_cargo.bash
+# из репозитория Slint (GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0).
+
+set -euvx
+
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH:$HOME/.cargo/bin"
+
+if [[ "$CONFIGURATION" != "Debug" ]]; then
+    CARGO_PROFILE=release
+    MAYBE_RELEASE=--release
+else
+    CARGO_PROFILE=debug
+    MAYBE_RELEASE=
+fi
+
+export CARGO_PROFILE_RELEASE_DEBUG="${CARGO_PROFILE_RELEASE_DEBUG:-1}"
+export CARGO_TARGET_DIR="$DERIVED_FILE_DIR/cargo"
+
+IS_SIMULATOR=0
+if [ "${LLVM_TARGET_TRIPLE_SUFFIX-}" = "-simulator" ]; then
+  IS_SIMULATOR=1
+fi
+
+executables=()
+for arch in $ARCHS; do
+    case "$arch" in
+        arm64)
+            if [ $IS_SIMULATOR -eq 0 ]; then
+              CARGO_TARGET=aarch64-apple-ios
+            else
+              CARGO_TARGET=aarch64-apple-ios-sim
+            fi
+            ;;
+        x86_64)
+            export CFLAGS_x86_64_apple_ios="-target x86_64-apple-ios"
+            CARGO_TARGET=x86_64-apple-ios
+            ;;
+        *) continue ;;
+    esac
+
+    cargo build $MAYBE_RELEASE --target $CARGO_TARGET --bin "$1" "${@:2}"
+    executables+=("$CARGO_TARGET_DIR/$CARGO_TARGET/$CARGO_PROFILE/$1")
+done
+
+lipo -create -output "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "${executables[@]}"
+
+if [ -n "${DWARF_DSYM_FOLDER_PATH:-}" ] && [ -n "${DWARF_DSYM_FILE_NAME:-}" ]; then
+    mkdir -p "$DWARF_DSYM_FOLDER_PATH"
+    dsymutil "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" -o "$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"
+fi

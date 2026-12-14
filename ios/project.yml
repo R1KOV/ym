@@ -1,0 +1,45 @@
+# XcodeGen: приложение без единого Swift-файла. Исполняемый файл собирает cargo
+# в postCompile-скрипте и кладёт его в бандл (как в шаблоне Slint для iOS).
+name: yamusic-rs
+options:
+  bundleIdPrefix: com.r1kov
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  ENABLE_USER_SCRIPT_SANDBOXING: NO
+  MARKETING_VERSION: "1.2.1"
+  CURRENT_PROJECT_VERSION: "10201"
+targets:
+  yamusic-rs:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.r1kov.yamusicrs
+        PRODUCT_NAME: yamusic-rs
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Info.plist
+    postCompileScripts:
+      - name: Сборка Rust
+        script: |
+          ./build_for_ios_with_cargo.bash yamusic-rs
+        outputFileLists:
+          $TARGET_BUILD_DIR/$EXECUTABLE_PATH
+schemes:
+  yamusic-rs:
+    build:
+      targets:
+        yamusic-rs: all
+    run:
+      config: Release

@@ -1,0 +1,5 @@
+target/
+ios/target/
+ios/*.xcodeproj/
+ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+ios/DerivedData/

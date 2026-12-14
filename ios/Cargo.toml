@@ -1,0 +1,57 @@
+[package]
+name = "yamusic-ios"
+version = "1.2.1"
+edition = "2021"
+rust-version = "1.95"
+license = "GPL-3.0-only"
+repository = "https://github.com/R1KOV/ym"
+publish = false
+
+# Свои профили и Cargo.lock, отдельно от десктопного workspace.
+[workspace]
+
+[[bin]]
+name = "yamusic-rs"
+path = "src/main.rs"
+
+[dependencies]
+# Общее ядро (API, звук, плеер, кэш) подключено как yamusic-core, своего у iOS только окно и sys.
+yamusic-core = { path = "../crates/core" }
+# На iOS Slint рисует через Skia на Metal, окно ведёт winit.
+slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "unstable-fontique-012", "unstable-winit-030"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "gzip"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+miniz_oxide = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+glow = "0.16"
+
+# Системные фреймворки: окно, шторка, звуковая сессия, файлы, «Поделиться».
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["std", "NSString", "NSArray", "NSDictionary", "NSData", "NSURL", "NSError"] }
+objc2-core-foundation = "0.3"
+objc2-ui-kit = { version = "0.3", features = ["std", "block2", "objc2-core-foundation", "UIResponder", "UIApplication", "UIViewController", "UIActivity", "UIActivityViewController", "UIDevice", "UIView", "UIWindow", "UIScene", "UIWindowScene", "UITraitCollection", "UIScreen", "UIImage", "UIStatusBarManager", "UIPopoverPresentationController", "UIGeometry"] }
+objc2-avf-audio = { version = "0.3", features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-media-player = { version = "0.3", features = ["std", "block2", "MPNowPlayingInfoCenter", "MPRemoteCommand", "MPRemoteCommandCenter", "MPRemoteCommandEvent", "MPMediaItem"] }
+
+[build-dependencies]
+slint-build = "~1.19"
+
+# Slint 1.19.1 с выделяемым текстом: вес шрифта, многоточие и клик у StyledText (vendor/README.md).
+[patch.crates-io]
+i-slint-core = { path = "../vendor/i-slint-core" }
+i-slint-compiler = { path = "../vendor/i-slint-compiler" }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 16
+strip = true
+panic = "abort"
+
+# Для проверок в симуляторе: без LTO сборка в разы быстрее.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 64
