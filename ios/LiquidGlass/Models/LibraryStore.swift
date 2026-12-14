@@ -38,7 +38,7 @@ final class LibraryStore: ObservableObject {
     func registerDownload(_ song: Song, file: URL, bytes: UInt64) {
         var copy = song
         copy.source = .local
-        copy.streamURL = file.absolutePath
+        copy.streamURL = file.path
         downloads.removeAll { $0.cacheKey == copy.cacheKey }
         downloads.insert(copy, at: 0)
         persist(downloads, as: "downloads.json")
