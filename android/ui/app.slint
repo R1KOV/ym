@@ -234,6 +234,7 @@ export component App inherits EdgeSwipeGuard {
         y: 0;
         width: root.width - self.x;
         height: root.height - root.nav-height;
+        background: T.bg;
         visible: !Pages.shown;
         // Нижние карточки колеса не заходят на вкладки (#120).
         clip: true;
